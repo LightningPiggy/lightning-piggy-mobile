@@ -522,8 +522,21 @@ const FriendsScreen: React.FC = () => {
   }, [selectedContact, navigation]);
 
   const handleAddFriend = useCallback(
-    async (npubOrHex: string) => {
-      const result = await addContact(npubOrHex);
+    async (npubOrHex: string, opts?: { skipProfileCheck?: boolean }): Promise<boolean> => {
+      const result = await addContact(npubOrHex, opts);
+      if (!result.success && 'noProfile' in result) {
+        // Soft gate: the profile may just be off the relays we queried.
+        Alert.alert(t('friendsScreen.noProfileTitle'), t('friendsScreen.noProfileMessage'), [
+          { text: t('friendsScreen.noProfileCancel'), style: 'cancel' },
+          {
+            text: t('friendsScreen.noProfileAddAnyway'),
+            onPress: () => {
+              void handleAddFriend(npubOrHex, { skipProfileCheck: true });
+            },
+          },
+        ]);
+        return false;
+      }
       if (result.success) {
         const pk = result.pubkey;
         // A brand-new follow isn't in `contacts` state yet (the append is

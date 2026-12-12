@@ -52,7 +52,7 @@ import {
   type SendResult,
   type SendHooks,
 } from './useMessageSend';
-import { useContactActions } from './useContactActions';
+import { useContactActions, type AddContactOptions } from './useContactActions';
 import { useNip46Login } from './useNip46Login';
 import {
   publishRestoredSession,
@@ -292,9 +292,11 @@ interface NostrContactsContextType {
   unfollowContact: (pubkey: string) => Promise<boolean>;
   addContact: (
     npubOrHex: string,
+    opts?: AddContactOptions,
   ) => Promise<
     | { success: true; pubkey: string; alreadyFollowing?: boolean }
     | { success: false; error: string }
+    | { success: false; noProfile: true; pubkey: string }
   >;
 }
 

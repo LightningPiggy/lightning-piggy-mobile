@@ -137,7 +137,7 @@ export { parseProfileContent };
 export async function fetchProfile(
   pubkey: string,
   relays: string[],
-  opts: { outboxFallback?: boolean; hints?: readonly string[] } = {},
+  opts: { outboxFallback?: boolean; hints?: readonly string[]; throwOnError?: boolean } = {},
 ): Promise<NostrProfile | null> {
   const allRelays = [...new Set([...relays, ...PROFILE_RELAYS])];
   trackRelays(allRelays);
@@ -177,6 +177,8 @@ export async function fetchProfile(
     return { pubkey, npub: npubEncode(pubkey), ...parsed, lud16, createdAt: event.created_at };
   } catch (error) {
     console.warn('Failed to fetch Nostr profile:', error);
+    // Callers that must tell "no profile" apart from "lookup failed" opt in.
+    if (opts.throwOnError) throw error;
     return null;
   }
 }

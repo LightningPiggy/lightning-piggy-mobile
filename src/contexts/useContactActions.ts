@@ -68,10 +68,43 @@ export interface UseContactActionsResult {
   unfollowContact: (pubkey: string) => Promise<boolean>;
   addContact: (
     npubOrHex: string,
+    opts?: AddContactOptions,
   ) => Promise<
     | { success: true; pubkey: string; alreadyFollowing?: boolean }
     | { success: false; error: string }
+    | { success: false; noProfile: true; pubkey: string }
   >;
+}
+
+export interface AddContactOptions {
+  /** Follow even when no kind-0 profile resolves (the user chose "Add anyway"). */
+  skipProfileCheck?: boolean;
+}
+
+/** How long to wait for a profile lookup before giving up on it. */
+const PROFILE_CHECK_TIMEOUT_MS = 5000;
+
+/**
+ * 'missing' only when the relays answered and no kind-0 exists. A lookup
+ * that errors or times out is 'unknown' and must NOT prompt: a relay outage
+ * would otherwise read as "this npub has no profile".
+ */
+type ProfileCheck = 'found' | 'missing' | 'unknown';
+
+async function checkProfileExists(hex: string, relays: string[]): Promise<ProfileCheck> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<ProfileCheck>((resolve) => {
+    timer = setTimeout(() => resolve('unknown'), PROFILE_CHECK_TIMEOUT_MS);
+  });
+  const lookup = nostrService
+    .fetchProfile(hex, relays, { outboxFallback: false, throwOnError: true })
+    .then((profile): ProfileCheck => (profile ? 'found' : 'missing'))
+    .catch((): ProfileCheck => 'unknown');
+  try {
+    return await Promise.race([lookup, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The id and timestamp of the kind 3 that actually went out. */
@@ -262,9 +295,11 @@ export function useContactActions({
   const addContact = useCallback(
     async (
       npubOrHex: string,
+      opts?: AddContactOptions,
     ): Promise<
       | { success: true; pubkey: string; alreadyFollowing?: boolean }
       | { success: false; error: string }
+      | { success: false; noProfile: true; pubkey: string }
     > => {
       try {
         let hex = npubOrHex.trim();
@@ -285,6 +320,14 @@ export function useContactActions({
           // "already connected" so the UI doesn't show a red error (#660).
           return { success: true, alreadyFollowing: true, pubkey: hex };
         }
+        // A well-formed key with no resolvable kind-0 is often a typo: ask
+        // before following. Soft, not a hard block, since the profile may just
+        // be missing from the relays we query (#664 caveat).
+        // fetchProfile also queries PROFILE_RELAYS, so a kind-0 that lives only there still counts.
+        if (!opts?.skipProfileCheck) {
+          const check = await checkProfileExists(hex, getReadRelays());
+          if (check === 'missing') return { success: false, noProfile: true, pubkey: hex };
+        }
         const success = await followContact(hex);
         return success
           ? { success: true, pubkey: hex }
@@ -293,7 +336,7 @@ export function useContactActions({
         return { success: false, error: error instanceof Error ? error.message : 'Invalid key' };
       }
     },
-    [contacts, followContact],
+    [contacts, followContact, getReadRelays],
   );
 
   return { refreshContacts, followContact, unfollowContact, addContact };
