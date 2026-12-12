@@ -20,6 +20,11 @@ jest.mock('../services/nostrService', () => ({
   pool: { subscribeMany: jest.fn() },
 }));
 jest.mock('../utils/foundLog', () => ({ parseFoundLog: (e: unknown) => e }));
+// This lifecycle suite tests relay subscriptions, not contact loading. Keep
+// the hook's trust context out of these focused tests.
+jest.mock('./useFollowedPubkeys', () => ({
+  useFollowedPubkeys: () => new Set<string>(),
+}));
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (callback: () => void) => {
     const React = jest.requireActual('react');
