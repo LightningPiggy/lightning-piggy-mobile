@@ -60,6 +60,8 @@ async function load(): Promise<CacheShape> {
 }
 
 async function persist(cache: CacheShape): Promise<void> {
+  // Cleared since this write began (sign-out): don't put the old mirror back.
+  if (cache !== memoryCache) return;
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
   } catch {
@@ -157,6 +159,16 @@ export async function getMany(
 
 function isNegativeStale(entry: Entry): boolean {
   return Date.now() - entry.savedAt > NEGATIVE_TTL_MS;
+}
+
+/**
+ * Sign-out: drops the in-memory mirror and the stored blob. Writes still in
+ * flight hold the old mirror, and `persist` skips them, so they can't restore it.
+ */
+export async function clearZapCounterpartyStorage(): Promise<void> {
+  memoryCache = null;
+  writeVersion++;
+  await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
 }
 
 /** Test-only: wipe the in-memory cache so reloads re-read from storage. */

@@ -112,6 +112,26 @@ export function getPaymentProof(
     : undefined;
 }
 
+/**
+ * Sign-out: drops the proofs recorded for `walletIds` only. The store is shared
+ * by every account on the device, so other wallets' proofs stay. If the store
+ * can't be read, it is removed rather than risk leaving this account's proofs.
+ */
+export async function forgetPaymentProofsForWallets(walletIds: string[]): Promise<void> {
+  const owned = new Set(walletIds);
+  const ok = await hydratePaymentProofs();
+  if (!ok) {
+    proofs.clear();
+    await AsyncStorage.removeItem(STORAGE_KEY);
+    return;
+  }
+  for (const key of [...proofs.keys()]) {
+    if (owned.has(key.slice(0, key.length - 65))) proofs.delete(key);
+  }
+  if (proofs.size === 0) await AsyncStorage.removeItem(STORAGE_KEY);
+  else await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify([...proofs]));
+}
+
 /** Test seam. */
 export function clearPaymentProofsForTests(): void {
   proofs.clear();

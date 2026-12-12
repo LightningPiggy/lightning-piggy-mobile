@@ -26,7 +26,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
  * lands when multi-account claim histories matter.
  */
 
-const STORAGE_KEY = 'hunt-claim-history:v2';
+export const STORAGE_KEY = 'hunt-claim-history:v2';
 const MAX_ENTRIES = 500; // soft cap so the list doesn't grow forever
 const NORMALISE = (s: string): string => s.trim().toLowerCase();
 const hashLnurl = (lnurl: string): string =>

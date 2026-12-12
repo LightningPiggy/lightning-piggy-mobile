@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { clearPaymentProofsForTests } from '../services/paymentProofs';
 import {
   APP_RELAY_PREFS_KEY,
   enabledAppRelays,
@@ -406,6 +409,37 @@ it("deletes the account's hidden Piglets (bearer links, tag PINs) on sign-out (#
   expect(remove).toHaveBeenCalledWith(piggyStorageKey(PK));
   expect(remove).not.toHaveBeenCalledWith(piggyStorageKey(OTHER_PK));
   remove.mockRestore();
+});
+
+it('wipes the account-linked stores left on disk after sign-out (#1783)', async () => {
+  const coinos = jest.spyOn(walletStorage, 'deleteCoinosRecovery');
+  clearPaymentProofsForTests();
+  await AsyncStorage.setItem(`wallet_list_${PK}`, JSON.stringify([{ id: 'wallet' }]));
+  const perPubkey = [`live_location_sessions_v1:${PK}`, `dmDeliveryStore_${PK}`];
+  const otherPerPubkey = [`live_location_sessions_v1:${OTHER_PK}`, `dmDeliveryStore_${OTHER_PK}`];
+  const deviceWide = ['zap_counterparties_v1', 'link_previews_v1', 'hunt-claim-history:v2'];
+  // Payment proofs are per wallet: this account's 'wallet' proof goes, another wallet's stays.
+  const proof = (walletId: string, preimage: string): [string, string] => [
+    `${walletId}:${bytesToHex(sha256(hexToBytes(preimage)))}`,
+    preimage,
+  ];
+  const ownProof = proof('wallet', 'aa'.repeat(32));
+  const otherProof = proof('other-wallet', 'bb'.repeat(32));
+  await AsyncStorage.setItem('payment_proofs_v2', JSON.stringify([ownProof, otherProof]));
+  await AsyncStorage.multiSet(
+    [...perPubkey, ...otherPerPubkey, ...deviceWide].map((key) => [key, '[]']),
+  );
+  await wipeAccountCaches(PK);
+  expect(coinos).toHaveBeenCalledWith('wallet');
+  expect(await AsyncStorage.multiGet(perPubkey)).toEqual(perPubkey.map((key) => [key, null]));
+  expect(await AsyncStorage.multiGet(deviceWide)).toEqual(deviceWide.map((key) => [key, null]));
+  expect(await AsyncStorage.multiGet(otherPerPubkey)).toEqual(
+    otherPerPubkey.map((key) => [key, '[]']),
+  );
+  expect(JSON.parse((await AsyncStorage.getItem('payment_proofs_v2')) ?? 'null')).toEqual([
+    otherProof,
+  ]);
+  coinos.mockRestore();
 });
 
 it('rejects title writes from checkout resuming after the account wipe', async () => {

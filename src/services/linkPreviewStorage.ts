@@ -66,6 +66,8 @@ async function load(): Promise<CacheShape> {
 }
 
 async function persist(cache: CacheShape): Promise<void> {
+  // Cleared since this write began (sign-out): don't put the old mirror back.
+  if (cache !== memoryCache) return;
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
   } catch {
@@ -102,6 +104,13 @@ export async function set(url: string, preview: LinkPreview): Promise<void> {
   }
 
   await persist(cache);
+}
+
+// Sign-out: drops the in-memory mirror and the stored blob. In-flight writes
+// hold the old mirror, and `persist` skips them.
+export async function clearLinkPreviewStorage(): Promise<void> {
+  memoryCache = null;
+  await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
 }
 
 // Test-only: wipe the in-memory cache so reloads re-read from storage.
