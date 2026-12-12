@@ -1,4 +1,8 @@
-import { chatInfoMarmotRef, resolveChatInfoChatId } from './chatInfoMarmotRef';
+import {
+  chatInfoMarmotRef,
+  resolveChatInfoChatId,
+  resolveChatInfoDeviceCounts,
+} from './chatInfoMarmotRef';
 
 const contact = { pubkey: 'a'.repeat(64) } as never;
 
@@ -32,5 +36,30 @@ describe('resolveChatInfoChatId (#1828)', () => {
 
   it('is null while neither id is known', () => {
     expect(resolveChatInfoChatId(null, null)).toBeNull();
+  });
+});
+
+describe('resolveChatInfoDeviceCounts (#1828)', () => {
+  it('uses live counts when the live chat id is selected', () => {
+    const liveCounts = new Map([['peer-live', 2]]);
+    const capturedCounts = new Map([['peer-captured', 1]]);
+
+    expect(resolveChatInfoDeviceCounts('chat-live', liveCounts, 'chat-live', capturedCounts)).toBe(
+      liveCounts,
+    );
+  });
+
+  it('uses navigation counts while the captured chat id is the fallback', () => {
+    const capturedCounts = new Map([['peer-captured', 1]]);
+
+    expect(resolveChatInfoDeviceCounts(null, null, 'chat-captured', capturedCounts)).toBe(
+      capturedCounts,
+    );
+  });
+
+  it('does not use captured counts when the live id is selected without live counts', () => {
+    const capturedCounts = new Map([['peer-captured', 1]]);
+
+    expect(resolveChatInfoDeviceCounts('chat-live', null, 'chat-live', capturedCounts)).toBeNull();
   });
 });

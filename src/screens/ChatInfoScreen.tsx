@@ -18,7 +18,11 @@ import { useChatInfoMembers } from '../hooks/useChatInfoMembers';
 import { useRepairMarmotDm } from '../hooks/useRepairMarmotDm';
 import { useMarmotUnsavedState } from '../hooks/useMarmotUnsavedState';
 import { useMarmotChatDevices } from '../hooks/useMarmotDevices';
-import { chatInfoMarmotRef, resolveChatInfoChatId } from '../utils/chatInfoMarmotRef';
+import {
+  chatInfoMarmotRef,
+  resolveChatInfoChatId,
+  resolveChatInfoDeviceCounts,
+} from '../utils/chatInfoMarmotRef';
 import { canManageGroup } from '../utils/groupAdmins';
 import GroupMembersSheet from '../components/GroupMembersSheet';
 import DmMembersSheet from '../components/DmMembersSheet';
@@ -39,13 +43,17 @@ export default function ChatInfoScreen() {
   const members = useChatInfoMembers(group, params.members);
   const [membersOpen, setMembersOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  const counts = useMemo(() => new Map(params.deviceCounts), [params.deviceCounts]);
+  const capturedCounts = useMemo(() => new Map(params.deviceCounts), [params.deviceCounts]);
   const dmPeer = params.groupId ? undefined : (params.contact?.pubkey ?? undefined);
   const { repair, repairing } = useRepairMarmotDm(pubkey, dmPeer, params.name);
   // The chat id captured at navigation can be null (session not loaded yet);
   // resolve it live so the screen catches up (#1828).
-  const liveChatId = useMarmotChatDevices(chatInfoMarmotRef(params), pubkey).chatId;
+  const { chatId: liveChatId, counts: liveCounts } = useMarmotChatDevices(
+    chatInfoMarmotRef(params),
+    pubkey,
+  );
   const chatId = resolveChatInfoChatId(liveChatId, params.chatId);
+  const counts = resolveChatInfoDeviceCounts(liveChatId, liveCounts, chatId, capturedCounts);
   // This device couldn't save the chat's latest group state (#1754).
   const unsaved = useMarmotUnsavedState(pubkey, chatId);
   const npub = useMemo(() => {

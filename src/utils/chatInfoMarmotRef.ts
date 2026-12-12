@@ -28,3 +28,13 @@ export function resolveChatInfoChatId(
 ): string | null {
   return liveChatId ?? capturedChatId ?? null;
 }
+
+/** Device counts must come from the same chat id as the selected lookup. */
+export function resolveChatInfoDeviceCounts(
+  liveChatId: string | null,
+  liveCounts: ReadonlyMap<string, number> | null,
+  selectedChatId: string | null,
+  capturedCounts: ReadonlyMap<string, number>,
+): ReadonlyMap<string, number> | null {
+  return liveChatId !== null && selectedChatId === liveChatId ? liveCounts : capturedCounts;
+}
