@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseFoundLog, type FoundLog } from '../utils/foundLog';
 import { subscribeFoundLogs } from '../services/nostrPlacesPublisher';
 import { subscribeFindLogZaps } from '../services/findLogZapsService';
+import { useFollowedPubkeys } from './useFollowedPubkeys';
 
 // Real-time ingest for a cache's found-logs (kind 7516) and the zap
 // receipts (kind 9735) attached to them. Lifted out of HuntPiggyDetailScreen
@@ -31,6 +32,15 @@ export interface UseFoundLogIngestResult {
 export function useFoundLogIngest(coord: string): UseFoundLogIngestResult {
   const relayScope = useAppRelayPrefs();
   const account = getCurrentUserPubkey();
+  // Viewer + follows may trigger automatic LNURL lookups for find-log zaps
+  // (#1832). Read through a ref so the zap subscription isn't reopened on
+  // every contact-list change.
+  const followed = useFollowedPubkeys();
+  const trustedRef = useRef<(pk: string) => boolean>(() => false);
+  trustedRef.current = (pk: string) => {
+    const lower = pk.toLowerCase();
+    return lower === account?.toLowerCase() || followed.has(lower);
+  };
   const [logs, setLogs] = useState<Map<string, FoundLog>>(new Map());
   // Zap totals per find-log id. Outer key is the kind-7516 log id; inner
   // Map is keyed by kind-9735 receipt id so the same zap arriving from
@@ -149,6 +159,20 @@ export function useFoundLogIngest(coord: string): UseFoundLogIngestResult {
         .join(','),
     [logs],
   );
+  // Finders the viewer may auto-validate right now. Receipts from an untrusted
+  // finder are dropped by the service, so when a finder becomes trusted (e.g.
+  // the contact list loads after the first receipts arrived) the subscription
+  // must reopen: relays re-send stored receipts and the dedupe by receiptId
+  // keeps totals correct. Keyed as a string so unrelated contact churn does
+  // not reopen it.
+  const trustedFinderKey = useMemo(() => {
+    const trusted = new Set<string>();
+    for (const log of logs.values()) {
+      const lower = log.pubkey.toLowerCase();
+      if (lower === account?.toLowerCase() || followed.has(lower)) trusted.add(lower);
+    }
+    return [...trusted].sort().join(',');
+  }, [logs, followed, account]);
   useFocusEffect(
     useCallback(() => {
       const logAuthors = new Map<string, string>(
@@ -190,17 +214,24 @@ export function useFoundLogIngest(coord: string): UseFoundLogIngestResult {
           return next ?? prev;
         });
       };
-      const closer = subscribeFindLogZaps(logAuthors, ({ receiptId, logId, sats }) => {
-        // Same reasoning as the found-logs callback above: never buffer into
-        // the shared ref once this effect instance is cancelled.
-        if (cancelled) return;
-        pendingZapsRef.current.push({ receiptId, logId, sats });
-        if (pendingZapsRef.current.length >= 25) {
-          flush();
-          return;
-        }
-        if (zapFlushTimerRef.current === null) zapFlushTimerRef.current = setTimeout(flush, 150);
-      });
+      const closer = subscribeFindLogZaps(
+        logAuthors,
+        ({ receiptId, logId, sats }) => {
+          // Same reasoning as the found-logs callback above: never buffer into
+          // the shared ref once this effect instance is cancelled.
+          if (cancelled) return;
+          pendingZapsRef.current.push({ receiptId, logId, sats });
+          if (pendingZapsRef.current.length >= 25) {
+            flush();
+            return;
+          }
+          if (zapFlushTimerRef.current === null) zapFlushTimerRef.current = setTimeout(flush, 150);
+        },
+        undefined,
+        undefined,
+        undefined,
+        (pk) => trustedRef.current(pk),
+      );
       return () => {
         cancelled = true;
         // Drop any buffered zaps rather than calling flush() here — same
@@ -222,7 +253,7 @@ export function useFoundLogIngest(coord: string): UseFoundLogIngestResult {
       // means the old sub lingers one beat, which is harmless — receipts for
       // absent logs are never rendered — while subscribing stale ids is not.
       // eslint-disable-next-line react-hooks/exhaustive-deps -- Zap defaults change independently of the log IDs.
-    }, [logIdsKey, relayScope]),
+    }, [logIdsKey, relayScope, trustedFinderKey]),
   );
 
   // ----- derived views + optimistic insert --------------------------------

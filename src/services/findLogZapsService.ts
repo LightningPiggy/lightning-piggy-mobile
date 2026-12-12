@@ -100,6 +100,10 @@ export const subscribeFindLogZaps = (
   relays: string[] = enabledAppRelays('default', DEFAULT_RELAYS),
   resolveProvider: (pubkey: string) => Promise<string | null> = resolveZapProviderPubkey,
   limit: number = FIND_LOG_ZAP_LIMIT,
+  // Only the viewer and people they follow may trigger an automatic LNURL
+  // lookup (docs/SECURITY.adoc, #1338). Anyone else's find-log zaps stay
+  // unvalidated. Fails closed when not supplied.
+  isTrustedFinder: (pubkey: string) => boolean = () => false,
 ): (() => void) => {
   if (logAuthors.size === 0) return () => {};
   let closed = false;
@@ -119,6 +123,8 @@ export const subscribeFindLogZaps = (
       if (!eTag || !finder) return;
       // Cheap check first: the receipt must be issued to the log's finder.
       if (event.tags.find((t) => t[0] === 'p')?.[1] !== finder) return;
+      // Never fetch a LNURL host chosen by a stranger's lud16 (privacy).
+      if (!isTrustedFinder(finder)) return;
       void resolveProvider(finder).then((provider) => {
         if (closed || !provider || !validateZapReceipt(event, [provider])) return;
         onZap({ receiptId: event.id, logId: eTag, sats });

@@ -86,7 +86,31 @@ describe('subscribeFindLogZaps (#1780)', () => {
 
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const subscribe = (onZap: jest.Mock, provider: string | null) =>
-    subscribeFindLogZaps(new Map([[LOG, FINDER]]), onZap, ['wss://r'], async () => provider);
+    subscribeFindLogZaps(
+      new Map([[LOG, FINDER]]),
+      onZap,
+      ['wss://r'],
+      async () => provider,
+      undefined,
+      () => true,
+    );
+
+  it('does not look up the LNURL provider of a finder the viewer does not follow (#1832)', async () => {
+    const onZap = jest.fn();
+    const resolveProvider = jest.fn(async () => PROVIDER);
+    subscribeFindLogZaps(
+      new Map([[LOG, FINDER]]),
+      onZap,
+      ['wss://r'],
+      resolveProvider,
+      undefined,
+      () => false,
+    );
+    deliver(receiptBy(PROVIDER));
+    await settle();
+    expect(resolveProvider).not.toHaveBeenCalled();
+    expect(onZap).not.toHaveBeenCalled();
+  });
 
   it("counts a receipt signed by the finder's LNURL server", async () => {
     const onZap = jest.fn();
