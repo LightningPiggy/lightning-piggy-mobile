@@ -62,14 +62,20 @@ const registrar: WatcherPushRegistrar = new WatcherPushRegistrar({
 let started = false;
 
 /** Once, at app start (staggered by the bridge): follow the push token. */
-export function startWatcherPush(): () => void {
-  if (started) return () => undefined;
+export function startWatcherPush(): { stop: () => void; done: Promise<void> } {
+  if (started) return { stop: () => undefined, done: Promise.resolve() };
   started = true;
-  const unsubscribe = subscribePushDevice(() => registrar.onDeviceChanged());
-  registrar.onDeviceChanged();
-  return () => {
-    unsubscribe();
-    started = false;
+  const unsubscribe = subscribePushDevice(() => {
+    void registrar.onDeviceChanged();
+  });
+  // Resolves once the sync this start schedules has run (or at once if none).
+  const done = registrar.onDeviceChanged();
+  return {
+    stop: () => {
+      unsubscribe();
+      started = false;
+    },
+    done,
   };
 }
 

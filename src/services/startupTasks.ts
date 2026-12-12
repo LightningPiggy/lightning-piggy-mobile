@@ -46,6 +46,12 @@ export interface StartupTask {
 
 /** Longest the queue waits on one task's promise before starting the next. */
 export const SETTLE_CAP_MS = 2_000;
+/**
+ * Minimum gap between the settle of one task and the start of the next, even
+ * when the task settled at once. Without it, tasks that were all overdue
+ * (slow JS thread) ran back to back within one frame.
+ */
+export const MIN_TASK_GAP_MS = 500;
 /** requestIdleCallback timeout: never wait longer than this for idle. */
 const IDLE_TIMEOUT_MS = 1_000;
 
@@ -123,8 +129,11 @@ function pump(): void {
     ]);
     void settled.then(() => {
       if (capTimer) clearTimeout(capTimer);
-      busy = false;
-      pump();
+      // Space the next task out from this one, however quickly it settled.
+      setTimeout(() => {
+        busy = false;
+        pump();
+      }, MIN_TASK_GAP_MS);
     });
   });
 }

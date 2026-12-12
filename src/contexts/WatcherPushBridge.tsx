@@ -40,7 +40,11 @@ export function WatcherPushBridge(): null {
     const cancel = scheduleStartupTask({
       name: 'watcherPush',
       slotMs: STARTUP_SLOTS.watcherPush,
-      run: () => (stop = startWatcherPush()),
+      run: () => {
+        const started = startWatcherPush();
+        stop = started.stop;
+        return started.done;
+      },
     });
     return () => {
       cancel();

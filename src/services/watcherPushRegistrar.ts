@@ -193,7 +193,8 @@ export class WatcherPushRegistrar {
 
   /** The push token appeared or changed (push turned off: nothing to do —
    * the Settings screen unregisters before Marmot push deletes the token). */
-  onDeviceChanged(): void {
+  /** Resolves when the sync this call schedules has run (at once if none). */
+  onDeviceChanged(): Promise<void> {
     const device = this.deps.device();
     const first = this.seenDevice === undefined;
     const changed = device?.token !== this.seenDevice?.token;
@@ -201,9 +202,10 @@ export class WatcherPushRegistrar {
     // is pointless — and after push-off, must not go out at all.
     if (!first && changed) this.generation++;
     this.seenDevice = device;
-    if (!device) return;
-    if (first) this.schedule('start');
-    else if (changed) this.schedule('token');
+    if (!device) return Promise.resolve();
+    if (first) return this.schedule('start');
+    if (changed) return this.schedule('token');
+    return Promise.resolve();
   }
 
   /** Defaults were saved outside this registrar: rerun silently for that account. */
@@ -308,18 +310,22 @@ export class WatcherPushRegistrar {
     this.timer = null;
   }
 
-  private schedule(trigger: SyncTrigger): void {
+  private schedule(trigger: SyncTrigger): Promise<void> {
     this.triggers.add(trigger);
     this.cancelTimer();
     const relaysOnly = [...this.triggers].every((t) => t === 'relays');
+    const waiting = new Promise<void>((resolve) => this.runWaiters.push(resolve));
     this.timer = setTimeout(
       () => {
         this.timer = null;
-        void this.serial(() => this.run());
+        const waiters = this.runWaiters.splice(0);
+        void this.serial(() => this.run()).finally(() => waiters.forEach((w) => w()));
       },
       relaysOnly ? RELAY_DEBOUNCE_MS : DEBOUNCE_MS,
     );
+    return waiting;
   }
+  private runWaiters: (() => void)[] = [];
 
   private async run(): Promise<WatcherSyncOutcome> {
     const triggers = this.triggers;

@@ -78,7 +78,7 @@ describe('startup task scheduler', () => {
     await advance(1_500);
     expect(fired.map((f) => f.name)).toEqual(['slow']);
     finish();
-    await advance(IDLE_LAG_MS);
+    await advance(mod.MIN_TASK_GAP_MS + IDLE_LAG_MS);
     expect(fired.map((f) => f.name)).toEqual(['slow', 'next']);
   });
 
@@ -88,8 +88,19 @@ describe('startup task scheduler', () => {
     await advance(10_000);
     expect(fired).toEqual([
       { name: 'hang', at: 1_000 + IDLE_LAG_MS },
-      { name: 'after', at: 1_000 + IDLE_LAG_MS + mod.SETTLE_CAP_MS + IDLE_LAG_MS },
+      {
+        name: 'after',
+        at: 1_000 + IDLE_LAG_MS + mod.SETTLE_CAP_MS + mod.MIN_TASK_GAP_MS + IDLE_LAG_MS,
+      },
     ]);
+  });
+
+  it('consecutive tasks are spaced by a minimum gap even when they settle at once', async () => {
+    mod.scheduleStartupTask(task('a', 1_000));
+    mod.scheduleStartupTask(task('b', 1_000));
+    await advance(5_000);
+    expect(fired.map((f) => f.name)).toEqual(['a', 'b']);
+    expect(fired[1].at - fired[0].at).toBeGreaterThanOrEqual(500);
   });
 
   it('same slot: registration order, one idle wait each', async () => {
@@ -98,7 +109,7 @@ describe('startup task scheduler', () => {
     await advance(5_000);
     expect(fired).toEqual([
       { name: 'a', at: 2_000 + IDLE_LAG_MS },
-      { name: 'b', at: 2_000 + 2 * IDLE_LAG_MS },
+      { name: 'b', at: 2_000 + IDLE_LAG_MS + mod.MIN_TASK_GAP_MS + IDLE_LAG_MS },
     ]);
   });
 
@@ -156,7 +167,7 @@ describe('startup task scheduler', () => {
     };
     mod.scheduleStartupTask(task('a', 1_000));
     mod.scheduleStartupTask(task('b', 1_000));
-    await advance(1_010);
+    await advance(1_000 + mod.MIN_TASK_GAP_MS + 10);
     expect(fired.map((f) => f.name)).toEqual(['a', 'b']);
   });
 
