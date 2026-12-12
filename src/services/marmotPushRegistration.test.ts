@@ -281,7 +281,7 @@ describe('enable / disable', () => {
     expect((await disableMarmotPush(ME)).tokenDeleted).toBe(false);
     expect(await AsyncStorage.getItem('marmot_push_retire_pending_v1')).toBe('1');
     (Notifications.unregisterForNotificationsAsync as jest.Mock).mockClear();
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(Notifications.unregisterForNotificationsAsync).toHaveBeenCalled();
@@ -306,7 +306,7 @@ describe('enable / disable', () => {
 
   it('removing the ACTIVE account waits for the next opted-in account before re-registering', async () => {
     await AsyncStorage.setItem(enabledKey('next-account'), '1');
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await enableMarmotPush(ME);
     (Notifications.getDevicePushTokenAsync as jest.Mock).mockClear();
     await retireMarmotPushForAccount('active-account');
@@ -333,7 +333,7 @@ describe('ordering of device-level changes', () => {
     (Notifications.getDevicePushTokenAsync as jest.Mock).mockImplementationOnce(
       () => new Promise((r) => (release = r)),
     );
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await new Promise((r) => setTimeout(r, 0));
     const disabled = disableMarmotPush(ME);
     release({ type: 'android', data: 'late-token' });
@@ -379,7 +379,7 @@ describe('ordering of device-level changes', () => {
     (Notifications.getDevicePushTokenAsync as jest.Mock).mockRejectedValueOnce(
       new Error('timed out'),
     );
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(lastRegistration()).toBeNull();
@@ -408,7 +408,7 @@ describe('native token reads', () => {
     (Notifications.getDevicePushTokenAsync as jest.Mock).mockRejectedValueOnce(
       new Error('offline'),
     );
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(await pendingMarmotPushGroups(ME)).toBeNull();
@@ -436,7 +436,7 @@ describe('native token reads', () => {
   });
 
   it('a failed enable write leaves push off — even with a token callback in flight', async () => {
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await new Promise((r) => setTimeout(r, 0));
     mockSession.pushRegistration.setRegistration.mockClear();
     (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('disk full'));
@@ -472,7 +472,7 @@ describe('native token reads', () => {
 
 describe('per-account opt-in (two accounts on one phone stay unlinkable)', () => {
   it('a newly activated account never inherits push — it gets a retraction, not the token', async () => {
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await flush();
     await enableMarmotPush(ME);
     expect(lastRegistration()).not.toBeNull();
@@ -490,7 +490,7 @@ describe('per-account opt-in (two accounts on one phone stay unlinkable)', () =>
   });
 
   it('a token rotation reaches only the accounts that opted in', async () => {
-    const stop = startMarmotPushRegistration();
+    const { stop } = startMarmotPushRegistration();
     await flush();
     await enableMarmotPush(ME);
     const child = sessionFor('child-account');

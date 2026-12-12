@@ -204,6 +204,52 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe('WatcherPushRegistrar lifecycle', () => {
+  it('Retry settles waiters for a debounced device sync', async () => {
+    const h = harness();
+    const waiting = h.registrar.onDeviceChanged();
+    h.registrar.setContext(ctx());
+    await h.registrar.setCategory('dm', true);
+
+    await expect(h.registrar.syncNow()).resolves.toBe('registered');
+    await expect(waiting).resolves.toBeUndefined();
+    await h.advance(3_000);
+    expect(h.signs).toBe(1);
+  });
+
+  it('sign-out settles waiters for a cancelled device sync', async () => {
+    const h = harness();
+    const waiting = h.registrar.onDeviceChanged();
+    h.registrar.setContext(ctx());
+    h.registrar.setContext(null);
+
+    await expect(waiting).resolves.toBeUndefined();
+    await h.advance(3_000);
+    expect(h.signs).toBe(0);
+  });
+
+  it('unregister settles waiters for the sync it cancels', async () => {
+    const h = harness();
+    const waiting = h.registrar.onDeviceChanged();
+    h.registrar.setContext(ctx());
+
+    await expect(h.registrar.unregisterNow()).resolves.toBe(true);
+    await expect(waiting).resolves.toBeUndefined();
+    await h.advance(3_000);
+    expect(h.signs).toBe(0);
+  });
+
+  it('a rejected scheduled sync settles waiters without an unhandled rejection', async () => {
+    const h = harness({ state: { registered: record({ tokenHash: 'old-token' }) } });
+    h.deps.save = async () => {
+      throw new Error('storage unavailable');
+    };
+    const waiting = h.registrar.onDeviceChanged();
+    h.registrar.setContext(ctx({ signerType: 'nsec' }));
+
+    await h.advance(3_000);
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
   it('a burst of toggles becomes ONE signature after the debounce', async () => {
     const h = harness();
     const rumors = captureRumors(h);

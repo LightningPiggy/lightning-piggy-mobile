@@ -171,6 +171,7 @@ export class WatcherPushRegistrar {
     if (!next) {
       this.cancelTimer();
       this.triggers.clear();
+      this.settleWaiters();
       return;
     }
     if (!prev || prev.pubkey !== next.pubkey || prev.signerType !== next.signerType) {
@@ -193,7 +194,8 @@ export class WatcherPushRegistrar {
 
   /** The push token appeared or changed (push turned off: nothing to do —
    * the Settings screen unregisters before Marmot push deletes the token). */
-  onDeviceChanged(): void {
+  /** Resolves when the sync this call schedules has run (at once if none). */
+  onDeviceChanged(): Promise<void> {
     const device = this.deps.device();
     const first = this.seenDevice === undefined;
     const changed = device?.token !== this.seenDevice?.token;
@@ -201,9 +203,10 @@ export class WatcherPushRegistrar {
     // is pointless — and after push-off, must not go out at all.
     if (!first && changed) this.generation++;
     this.seenDevice = device;
-    if (!device) return;
-    if (first) this.schedule('start');
-    else if (changed) this.schedule('token');
+    if (!device) return Promise.resolve();
+    if (first) return this.schedule('start');
+    if (changed) return this.schedule('token');
+    return Promise.resolve();
   }
 
   /** Defaults were saved outside this registrar: rerun silently for that account. */
@@ -238,8 +241,12 @@ export class WatcherPushRegistrar {
   /** Retry now (user action). */
   syncNow(): Promise<WatcherSyncOutcome> {
     this.cancelTimer();
+    const waiters = this.takeWaiters();
     this.triggers.add('user');
-    return this.serial(() => this.run());
+    return this.settleAfter(
+      this.serial(() => this.run()),
+      waiters,
+    );
   }
 
   /**
@@ -251,6 +258,7 @@ export class WatcherPushRegistrar {
    */
   unregisterNow(cancelled: () => boolean = () => false): Promise<boolean> {
     this.cancelTimer();
+    const waiters = this.takeWaiters();
     this.triggers.clear();
     // A registration still in flight must not land after this unregister.
     this.generation++;
@@ -259,19 +267,25 @@ export class WatcherPushRegistrar {
     // No account context yet (e.g. before wallets hydrate): we can't know
     // what the watcher holds, so this is NOT a confirmed unregister — the
     // caller then replaces the token rather than keeping it.
-    if (!ctx) return Promise.resolve(false);
-    return this.serial(async () => {
-      if (cancelled()) return false;
-      let state: WatcherAccountState;
-      try {
-        state = await this.deps.load(ctx.pubkey);
-      } catch {
-        return false;
-      }
-      if (!state.registered) return true;
-      const outcome = await this.send(ctx, state, null, device, this.generation, cancelled);
-      return outcome === 'unregistered' || outcome === 'unchanged';
-    });
+    if (!ctx) {
+      this.settleWaiters(waiters);
+      return Promise.resolve(false);
+    }
+    return this.settleAfter(
+      this.serial(async () => {
+        if (cancelled()) return false;
+        let state: WatcherAccountState;
+        try {
+          state = await this.deps.load(ctx.pubkey);
+        } catch {
+          return false;
+        }
+        if (!state.registered) return true;
+        const outcome = await this.send(ctx, state, null, device, this.generation, cancelled);
+        return outcome === 'unregistered' || outcome === 'unchanged';
+      }),
+      waiters,
+    );
   }
 
   /** The account whose registration this registrar manages, if any. */
@@ -308,18 +322,43 @@ export class WatcherPushRegistrar {
     this.timer = null;
   }
 
-  private schedule(trigger: SyncTrigger): void {
+  private takeWaiters(): (() => void)[] {
+    return this.runWaiters.splice(0);
+  }
+
+  private settleWaiters(waiters: (() => void)[] = this.takeWaiters()): void {
+    waiters.forEach((resolve) => resolve());
+  }
+
+  private settleAfter<T>(promise: Promise<T>, waiters: (() => void)[]): Promise<T> {
+    // Use then's two handlers rather than finally: a rejected run must not
+    // create a second, unhandled rejected promise while settling its waiters.
+    void promise.then(
+      () => this.settleWaiters(waiters),
+      () => this.settleWaiters(waiters),
+    );
+    return promise;
+  }
+
+  private schedule(trigger: SyncTrigger): Promise<void> {
     this.triggers.add(trigger);
     this.cancelTimer();
     const relaysOnly = [...this.triggers].every((t) => t === 'relays');
+    const waiting = new Promise<void>((resolve) => this.runWaiters.push(resolve));
     this.timer = setTimeout(
       () => {
         this.timer = null;
-        void this.serial(() => this.run());
+        const waiters = this.takeWaiters();
+        this.settleAfter(
+          this.serial(() => this.run()),
+          waiters,
+        );
       },
       relaysOnly ? RELAY_DEBOUNCE_MS : DEBOUNCE_MS,
     );
+    return waiting;
   }
+  private runWaiters: (() => void)[] = [];
 
   private async run(): Promise<WatcherSyncOutcome> {
     const triggers = this.triggers;

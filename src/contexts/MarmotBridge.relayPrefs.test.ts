@@ -29,7 +29,9 @@ jest.mock('../services/marmotSession', () => ({
     mockActive = session;
   },
 }));
-jest.mock('../services/marmotPushRegistration', () => ({ startMarmotPushRegistration: jest.fn() }));
+jest.mock('../services/marmotPushRegistration', () => ({
+  startMarmotPushRegistration: jest.fn(() => ({ stop: () => undefined, done: Promise.resolve() })),
+}));
 jest.mock('../components/BrandedToast', () => ({ Toast: { show: jest.fn() } }));
 jest.mock('../i18n', () => ({ t: (s: string) => s }));
 

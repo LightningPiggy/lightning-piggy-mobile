@@ -442,8 +442,8 @@ async function syncAccountSession(pubkey: string): Promise<SyncResult | null> {
  * opt-in. Never asks a remote signer — changed groups wait for a user action
  * (see MarmotPushRegistrar).
  */
-export function startMarmotPushRegistration(): () => void {
-  if (started) return () => undefined;
+export function startMarmotPushRegistration(): { stop: () => void; done: Promise<void> } {
+  if (started) return { stop: () => undefined, done: Promise.resolve() };
   started = true;
   const unsubscribe = subscribeMarmotSession(applyTo);
   const tokenSub = Notifications.addPushTokenListener((native) => {
@@ -462,7 +462,7 @@ export function startMarmotPushRegistration(): () => void {
       }
     });
   });
-  void serial(async () => {
+  const initial = serial(async () => {
     try {
       await ensureSettings();
     } catch {
@@ -491,10 +491,17 @@ export function startMarmotPushRegistration(): () => void {
     }
     applyTo(getMarmotSession());
   });
-  return () => {
-    unsubscribe();
-    tokenSub.remove();
-    started = false;
+  return {
+    stop: () => {
+      unsubscribe();
+      tokenSub.remove();
+      started = false;
+    },
+    // Resolves once the first settings / token / retirement pass has run.
+    done: initial.then(
+      () => undefined,
+      () => undefined,
+    ),
   };
 }
 

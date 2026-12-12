@@ -39,7 +39,11 @@ export function MarmotBridge(): null {
     const cancel = scheduleStartupTask({
       name: 'marmotPush',
       slotMs: STARTUP_SLOTS.marmotPush,
-      run: () => (stop = startMarmotPushRegistration()),
+      run: () => {
+        const started = startMarmotPushRegistration();
+        stop = started.stop;
+        return started.done;
+      },
     });
     return () => {
       cancel();
