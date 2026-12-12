@@ -1,6 +1,7 @@
 import { enabledAppRelays } from './appRelayPrefs';
 import type { Event as NostrEvent, Filter, VerifiedEvent } from 'nostr-tools';
 import { DEFAULT_RELAYS, pool, publishSignedEvent } from './nostrService';
+import { getCurrentUserPubkey } from './nostrActiveAccount';
 import { GC_RELAYS } from './geocacheRelays';
 import {
   GC_COMMENT_KIND,
@@ -15,6 +16,7 @@ import {
   type ParsedFoundLog,
 } from './nostrPlacesService';
 import { isDevLeftover } from './devEventDenylist';
+import { verifyEventCached } from './nostrVerifyCache';
 import { reqLabel } from './relayReqBudget';
 import { notifyOwnCachesChanged } from './ownCachesBus';
 
@@ -146,6 +148,15 @@ export const subscribeNearbyCaches = (
       // before parsing — these are kind-37516 events from disposable nsecs
       // we no longer hold a key for, so they sit on relays forever.
       if (isDevLeftover(e.pubkey)) return;
+      // A forged listing claiming the active user's pubkey must not reach the
+      // mirror: HuntPiggyDetailScreen treats mirror entries authored by the
+      // user as edit bases (#1831). Other authors are display-only.
+      if (
+        e.pubkey.toLowerCase() === getCurrentUserPubkey()?.toLowerCase() &&
+        !verifyEventCached(e)
+      ) {
+        return;
+      }
       const __t0 = performance.now();
       const parsed = parseCache(e as VerifiedEvent);
       if (parsed) onEvent(parsed);
@@ -462,6 +473,16 @@ export const subscribeNearbyEvents = (
  * `nostr:naddr` deep-link or a Discover tap.
  */
 /**
+ * Keep only listings that are genuinely signed by `author`. Kind 37516 is
+ * structure-checked only on read (see SKIP_VERIFY_KINDS in nostrService), so
+ * a relay can serve a forged revision with a moved pin. Anything that may
+ * prefill an edit or be trusted as the base of a re-signed save must pass
+ * the full schnorr check and the author check first (#1831).
+ */
+export const keepVerifiedListings = (events: NostrEvent[], author: string): NostrEvent[] =>
+  events.filter((e) => e.pubkey.toLowerCase() === author.toLowerCase() && verifyEventCached(e));
+
+/**
  * Pull every kind 37516 listing authored by `hiderPubkey` from the
  * given relays. Used by MyPigletsScreen on mount + pull-to-refresh to
  * surface a hider's own Piggies even when no nearby NIP-GC subscription
@@ -495,7 +516,7 @@ export const fetchCachesByAuthor = async (
     `[PerfBlock] fetchCachesByAuthor: ${events.length} events in ${Math.round(performance.now() - __t0)}ms (relays=${relays.length})`,
   );
   const seen = new Map<string, ParsedCache>();
-  for (const e of events) {
+  for (const e of keepVerifiedListings(events, hiderPubkey)) {
     // Skip orphaned dev-leftover signers — see devEventDenylist.ts.
     if (isDevLeftover(e.pubkey)) continue;
     const parsed = parseCache(e as VerifiedEvent);
@@ -526,13 +547,15 @@ export const fetchCache = async (
     },
     { maxWait: 5000 },
   );
-  if (events.length === 0) return null;
+  // Only a verified, author-matching revision may be returned (#1831).
+  const verified = keepVerifiedListings(events, hiderPubkey);
+  if (verified.length === 0) return null;
   // Sort created_at desc — replaceable, latest wins; defensive vs
   // a misbehaving relay returning multiple revisions.
-  events.sort((a: NostrEvent, b: NostrEvent) => b.created_at - a.created_at);
+  verified.sort((a: NostrEvent, b: NostrEvent) => b.created_at - a.created_at);
   // Skip orphaned dev-leftover signers — see devEventDenylist.ts.
-  if (isDevLeftover(events[0].pubkey)) return null;
-  return parseCache(events[0] as VerifiedEvent);
+  if (isDevLeftover(verified[0].pubkey)) return null;
+  return parseCache(verified[0] as VerifiedEvent);
 };
 
 /**
