@@ -35,6 +35,10 @@ jest.mock('../services/nostrPlacesPublisher', () => ({
 jest.mock('../services/findLogZapsService', () => ({
   subscribeFindLogZaps: jest.fn(),
 }));
+// The follow set needs NostrProvider; these tests only exercise the subscription lifecycle.
+jest.mock('./useFollowedPubkeys', () => ({
+  useFollowedPubkeys: () => new Set<string>(),
+}));
 // parseFoundLog's own tag-parsing is covered by foundLog.test.ts — here we
 // stub it to a passthrough so tests can hand the hook FoundLog-shaped
 // fixtures directly instead of building real VerifiedEvent tag arrays.
@@ -134,6 +138,10 @@ describe('useFoundLogIngest — coord changes', () => {
     // Each log is passed with its finder, which receipts are validated against.
     expect(mockedSubscribeFindLogZaps).toHaveBeenLastCalledWith(
       new Map([['log1', 'p'.repeat(64)]]),
+      expect.any(Function),
+      undefined,
+      undefined,
+      undefined,
       expect.any(Function),
     );
     act(() => {
