@@ -171,6 +171,7 @@ export class WatcherPushRegistrar {
     if (!next) {
       this.cancelTimer();
       this.triggers.clear();
+      this.settleWaiters();
       return;
     }
     if (!prev || prev.pubkey !== next.pubkey || prev.signerType !== next.signerType) {
@@ -240,8 +241,12 @@ export class WatcherPushRegistrar {
   /** Retry now (user action). */
   syncNow(): Promise<WatcherSyncOutcome> {
     this.cancelTimer();
+    const waiters = this.takeWaiters();
     this.triggers.add('user');
-    return this.serial(() => this.run());
+    return this.settleAfter(
+      this.serial(() => this.run()),
+      waiters,
+    );
   }
 
   /**
@@ -253,6 +258,7 @@ export class WatcherPushRegistrar {
    */
   unregisterNow(cancelled: () => boolean = () => false): Promise<boolean> {
     this.cancelTimer();
+    const waiters = this.takeWaiters();
     this.triggers.clear();
     // A registration still in flight must not land after this unregister.
     this.generation++;
@@ -261,19 +267,25 @@ export class WatcherPushRegistrar {
     // No account context yet (e.g. before wallets hydrate): we can't know
     // what the watcher holds, so this is NOT a confirmed unregister — the
     // caller then replaces the token rather than keeping it.
-    if (!ctx) return Promise.resolve(false);
-    return this.serial(async () => {
-      if (cancelled()) return false;
-      let state: WatcherAccountState;
-      try {
-        state = await this.deps.load(ctx.pubkey);
-      } catch {
-        return false;
-      }
-      if (!state.registered) return true;
-      const outcome = await this.send(ctx, state, null, device, this.generation, cancelled);
-      return outcome === 'unregistered' || outcome === 'unchanged';
-    });
+    if (!ctx) {
+      this.settleWaiters(waiters);
+      return Promise.resolve(false);
+    }
+    return this.settleAfter(
+      this.serial(async () => {
+        if (cancelled()) return false;
+        let state: WatcherAccountState;
+        try {
+          state = await this.deps.load(ctx.pubkey);
+        } catch {
+          return false;
+        }
+        if (!state.registered) return true;
+        const outcome = await this.send(ctx, state, null, device, this.generation, cancelled);
+        return outcome === 'unregistered' || outcome === 'unchanged';
+      }),
+      waiters,
+    );
   }
 
   /** The account whose registration this registrar manages, if any. */
@@ -310,6 +322,24 @@ export class WatcherPushRegistrar {
     this.timer = null;
   }
 
+  private takeWaiters(): (() => void)[] {
+    return this.runWaiters.splice(0);
+  }
+
+  private settleWaiters(waiters: (() => void)[] = this.takeWaiters()): void {
+    waiters.forEach((resolve) => resolve());
+  }
+
+  private settleAfter<T>(promise: Promise<T>, waiters: (() => void)[]): Promise<T> {
+    // Use then's two handlers rather than finally: a rejected run must not
+    // create a second, unhandled rejected promise while settling its waiters.
+    void promise.then(
+      () => this.settleWaiters(waiters),
+      () => this.settleWaiters(waiters),
+    );
+    return promise;
+  }
+
   private schedule(trigger: SyncTrigger): Promise<void> {
     this.triggers.add(trigger);
     this.cancelTimer();
@@ -318,8 +348,11 @@ export class WatcherPushRegistrar {
     this.timer = setTimeout(
       () => {
         this.timer = null;
-        const waiters = this.runWaiters.splice(0);
-        void this.serial(() => this.run()).finally(() => waiters.forEach((w) => w()));
+        const waiters = this.takeWaiters();
+        this.settleAfter(
+          this.serial(() => this.run()),
+          waiters,
+        );
       },
       relaysOnly ? RELAY_DEBOUNCE_MS : DEBOUNCE_MS,
     );
