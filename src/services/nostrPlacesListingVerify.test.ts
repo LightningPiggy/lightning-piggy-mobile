@@ -90,6 +90,27 @@ describe('listing reads only return verified, author-matching revisions (#1831)'
     expect(result).toBe(genuine);
   });
 
+  it('fetchCache ignores a valid listing signed by a different author', async () => {
+    const foreign = finalizeEvent(
+      {
+        kind: 37516,
+        created_at: 1_800_000_000,
+        tags: [
+          ['d', 'piglet-1'],
+          ['g', 'u4pruyd'],
+          ['name', 'Foreign Piglet'],
+        ],
+        content: '',
+      },
+      generateSecretKey(),
+    );
+    mockQuerySync.mockResolvedValueOnce([foreign]);
+
+    const result = await fetchCache(hider, 'piglet-1', ['wss://gc.example']);
+
+    expect(result).toBeNull();
+  });
+
   it('fetchCachesByAuthor drops a forged newer revision and keeps the genuine one', async () => {
     const genuine = signListing(1_700_000_000, 'u4pruyd');
     mockQuerySync.mockResolvedValueOnce([forge(signListing(1_800_000_000, 'u4pruyd')), genuine]);
