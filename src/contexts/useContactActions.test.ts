@@ -410,3 +410,71 @@ describe('remote-signed follow list (#1779)', () => {
     expect(next.lastPublished?.createdAt).toBe(published.created_at);
   });
 });
+
+describe('addContact profile check (#667)', () => {
+  const followRelays: ContactListFetchResult = {
+    status: 'found',
+    base: { tags: [['p', BIG]], content: '', createdAt: 10 },
+  };
+  const profile = { pubkey: NEW, npub: 'npub-test', name: 'Found' } as never;
+
+  beforeEach(() => {
+    mockFetch.mockResolvedValue(followRelays);
+  });
+
+  it('asks instead of following when no kind-0 resolves', async () => {
+    (nostrService.fetchProfile as jest.Mock).mockResolvedValueOnce(null);
+    const { result } = setup([]);
+    let res: unknown;
+    await act(async () => {
+      res = await result.current.addContact(NEW);
+    });
+    expect(res).toEqual({ success: false, noProfile: true, pubkey: NEW });
+    expect(nostrService.signAndPublishEvent).not.toHaveBeenCalled();
+  });
+
+  it('follows straight away when the profile resolves', async () => {
+    (nostrService.fetchProfile as jest.Mock).mockResolvedValueOnce(profile);
+    const { result } = setup([]);
+    let res: unknown;
+    await act(async () => {
+      res = await result.current.addContact(NEW);
+    });
+    expect(res).toEqual({ success: true, pubkey: NEW });
+    expect(nostrService.signAndPublishEvent).toHaveBeenCalled();
+  });
+
+  it('does not prompt when the lookup errors (relay failure is not "no profile")', async () => {
+    (nostrService.fetchProfile as jest.Mock).mockRejectedValueOnce(new Error('relay down'));
+    const { result } = setup([]);
+    let res: unknown;
+    await act(async () => {
+      res = await result.current.addContact(NEW);
+    });
+    expect(res).toEqual({ success: true, pubkey: NEW });
+  });
+
+  it('skipProfileCheck follows without looking the profile up', async () => {
+    const { result } = setup([]);
+    let res: unknown;
+    await act(async () => {
+      res = await result.current.addContact(NEW, { skipProfileCheck: true });
+    });
+    expect(res).toEqual({ success: true, pubkey: NEW });
+    expect(nostrService.fetchProfile).not.toHaveBeenCalledWith(
+      NEW,
+      expect.anything(),
+      expect.objectContaining({ outboxFallback: false, throwOnError: true }),
+    );
+  });
+
+  it('keeps the hard error for malformed input without a lookup', async () => {
+    const { result } = setup([]);
+    let res: unknown;
+    await act(async () => {
+      res = await result.current.addContact('not-a-key');
+    });
+    expect(res).toEqual({ success: false, error: 'Invalid public key format' });
+    expect(nostrService.fetchProfile).not.toHaveBeenCalled();
+  });
+});

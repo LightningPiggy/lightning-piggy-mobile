@@ -52,7 +52,7 @@ import {
   type SendResult,
   type SendHooks,
 } from './useMessageSend';
-import { useContactActions } from './useContactActions';
+import { useContactActions, type UseContactActionsResult } from './useContactActions';
 import { useNip46Login } from './useNip46Login';
 import {
   publishRestoredSession,
@@ -285,17 +285,8 @@ const NostrContext = createContext<NostrContextType | undefined>(undefined);
  * NOTE: `contacts` STATE still lives in `NostrProvider` (it feeds
  * `followPubkeys` → `useDmInbox`); only the EXPOSED value moved here.
  */
-interface NostrContactsContextType {
+interface NostrContactsContextType extends UseContactActionsResult {
   contacts: NostrContact[];
-  refreshContacts: () => Promise<void>;
-  followContact: (pubkey: string) => Promise<boolean>;
-  unfollowContact: (pubkey: string) => Promise<boolean>;
-  addContact: (
-    npubOrHex: string,
-  ) => Promise<
-    | { success: true; pubkey: string; alreadyFollowing?: boolean }
-    | { success: false; error: string }
-  >;
 }
 
 const NostrContactsContext = createContext<NostrContactsContextType | undefined>(undefined);
