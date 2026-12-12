@@ -40,6 +40,7 @@ import {
   deleteNwcUrl,
   deleteXpub,
   deleteMnemonic,
+  deleteCoinosRecovery,
   deleteWalletCaches,
   bestEffortMultiRemove,
   BLOSSOM_SERVERS_PUBLISHED_KEY_BASE,
@@ -48,6 +49,12 @@ import {
 import { deleteGroupMessagesForOwner } from '../services/groupMessagesStorageService';
 import { clearCacheStorage as clearNostrPlacesCache } from '../services/nostrPlacesStorage';
 import { clearVerifiedLud16Cache } from '../services/verifiedLud16Cache';
+import { storageKeyFor } from '../services/liveLocationStorage';
+import { dmDeliveryStoreKey } from './dmDeliveryStorePersistence';
+import { clearZapCounterpartyStorage } from '../services/zapCounterpartyStorage';
+import { forgetPaymentProofsForWallets } from '../services/paymentProofs';
+import { clearLinkPreviewStorage } from '../services/linkPreviewStorage';
+import { STORAGE_KEY as CLAIM_HISTORY_STORAGE_KEY } from '../services/claimHistoryService';
 import { clearNotificationHistory } from '../services/notificationHistory';
 import { PER_ACCOUNT_SETTING_BASES } from '../services/safetySettingsMigration';
 import { forgetAccountSettings } from '../services/accountSettingsCache';
@@ -136,7 +143,13 @@ export async function wipeAccountCaches(loggedOutPubkey: string | null): Promise
   // already-absent key is a no-op in expo-secure-store, so we
   // can fan out concurrently without sequencing.
   await Promise.allSettled(
-    walletIds.flatMap((id) => [deleteNwcUrl(id), deleteXpub(id), deleteMnemonic(id)]),
+    walletIds.flatMap((id) => [
+      deleteNwcUrl(id),
+      deleteXpub(id),
+      deleteMnemonic(id),
+      // CoinOS account username + password (#1243), as removeWallet does.
+      deleteCoinosRecovery(id),
+    ]),
   );
 
   await forgetAppRelayPrefs(loggedOutPubkey);
@@ -211,6 +224,13 @@ export async function wipeAccountCaches(loggedOutPubkey: string | null): Promise
     // Market listings this account deleted on this device (#1273).
     sellerHiddenStorageKey(loggedOutPubkey),
     sellerCacheStorageKey(loggedOutPubkey),
+    // Live-location sessions and DM delivery state are keyed by pubkey (#1783).
+    storageKeyFor(loggedOutPubkey),
+    dmDeliveryStoreKey(loggedOutPubkey),
+    // Device-wide claim history (#1783). It has no owner attribution, so it is
+    // cleared outright, as clearVerifiedLud16Cache does. Zap counterparties,
+    // link previews and payment proofs are handled below.
+    CLAIM_HISTORY_STORAGE_KEY,
   ];
   forgetSellerAccount(loggedOutPubkey);
   await drainOrderAdmission();
@@ -249,6 +269,13 @@ export async function wipeAccountCaches(loggedOutPubkey: string | null): Promise
   // deleteWalletCaches wipes the full set so a deleted-identity wallet leaves
   // no balance or transaction residue on a shared device.
   await Promise.all(walletIds.map((id) => deleteWalletCaches(id)));
+  // Payment proofs are scoped per wallet and shared by every account on the
+  // device, so only this account's wallets' proofs go (#1783).
+  await forgetPaymentProofsForWallets(walletIds).catch(() => undefined);
+  // Zap counterparties and link previews have no owner attribution, so they are
+  // cleared outright with their in-memory mirrors (#1783).
+  await clearZapCounterpartyStorage().catch(() => undefined);
+  await clearLinkPreviewStorage().catch(() => undefined);
   // Decrypted DM plaintext must not survive logout / account wipe (#689
   // review / #690): delete the file-backed wrap + skip-set caches and this
   // owner's rows in the encrypted DB (#848) — see dmAccountWipe.

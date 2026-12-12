@@ -17,7 +17,7 @@ const STORAGE_KEY_BASE = 'live_location_sessions_v1';
 
 // Sessions are scoped per active identity so a multi-account switch can't
 // resume one identity's shares (and publish pings) under another pubkey.
-function storageKeyFor(pubkey: string): string {
+export function storageKeyFor(pubkey: string): string {
   return `${STORAGE_KEY_BASE}:${pubkey}`;
 }
 
