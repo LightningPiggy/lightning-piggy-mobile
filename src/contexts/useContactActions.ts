@@ -66,15 +66,13 @@ export interface UseContactActionsResult {
   refreshContacts: () => Promise<void>;
   followContact: (pubkey: string) => Promise<boolean>;
   unfollowContact: (pubkey: string) => Promise<boolean>;
-  addContact: (
-    npubOrHex: string,
-    opts?: AddContactOptions,
-  ) => Promise<
-    | { success: true; pubkey: string; alreadyFollowing?: boolean }
-    | { success: false; error: string }
-    | { success: false; noProfile: true; pubkey: string }
-  >;
+  addContact: (npubOrHex: string, opts?: AddContactOptions) => Promise<AddContactResult>;
 }
+
+export type AddContactResult =
+  | { success: true; pubkey: string; alreadyFollowing?: boolean }
+  | { success: false; error: string }
+  | { success: false; noProfile: true; pubkey: string };
 
 export interface AddContactOptions {
   /** Follow even when no kind-0 profile resolves (the user chose "Add anyway"). */
@@ -293,14 +291,7 @@ export function useContactActions({
   );
 
   const addContact = useCallback(
-    async (
-      npubOrHex: string,
-      opts?: AddContactOptions,
-    ): Promise<
-      | { success: true; pubkey: string; alreadyFollowing?: boolean }
-      | { success: false; error: string }
-      | { success: false; noProfile: true; pubkey: string }
-    > => {
+    async (npubOrHex: string, opts?: AddContactOptions): Promise<AddContactResult> => {
       try {
         let hex = npubOrHex.trim();
         // Strip nostr: URI prefix (NIP-21)
