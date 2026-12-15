@@ -76,6 +76,44 @@ describe('classifyRumor — validated two-party subjects', () => {
   );
 });
 
+describe('classifyRumor — self p-tag from a 0xchat sender (#1629)', () => {
+  const PK_C = 'c'.repeat(64);
+  const rumorFrom = (pubkey: string, tags: string[][]): DecodedRumor => ({
+    pubkey,
+    created_at: 1,
+    kind: 14,
+    tags,
+    content: 'hi',
+  });
+
+  it('keeps a 3-person group from a foreign sender that p-tags itself as a group', () => {
+    // viewer A receives B's message to A, B, C; B p-tags itself (0xchat style).
+    const cls = classifyRumor(
+      rumorFrom(PK_B, [
+        ['subject', 'Trio'],
+        ['p', PK_A],
+        ['p', PK_B],
+        ['p', PK_C],
+      ]),
+      PK_A,
+    );
+    expect(cls).toEqual({ type: 'group', otherParticipants: new Set([PK_B, PK_C]), fromMe: false });
+  });
+
+  it('classifies the same as without the self p-tag when no subject is present (DM stays a DM)', () => {
+    const withSelf = classifyRumor(
+      rumorFrom(PK_B, [
+        ['p', PK_A],
+        ['p', PK_B],
+      ]),
+      PK_A,
+    );
+    const without = classifyRumor(rumorFrom(PK_B, [['p', PK_A]]), PK_A);
+    expect(withSelf).toEqual(without);
+    expect(withSelf).toEqual({ type: 'dm', partnerPubkey: PK_B, fromMe: false });
+  });
+});
+
 describe('partnerFromRumor (partner-pubkey extraction + validation, #849)', () => {
   const ME = PK_A;
   const rumor = (over: Partial<DecodedRumor>): DecodedRumor => ({
