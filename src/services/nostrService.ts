@@ -723,9 +723,14 @@ export function createGroupChatRumor(input: {
   memberPubkeys: string[];
   content: string;
 }): { kind: number; created_at: number; tags: string[][]; content: string; pubkey: string } {
+  // p-tag ourselves too (#1629): 0xchat derives a group's identity from the
+  // p tags alone, so without the sender it splits or mis-classifies the group.
   const tags: string[][] = [['subject', input.subject]];
   for (const pk of input.memberPubkeys) {
     tags.push(['p', pk]);
+  }
+  if (!input.memberPubkeys.includes(input.senderPubkey)) {
+    tags.push(['p', input.senderPubkey]);
   }
   return {
     pubkey: input.senderPubkey,

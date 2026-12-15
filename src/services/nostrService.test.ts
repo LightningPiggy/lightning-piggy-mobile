@@ -28,6 +28,7 @@ import {
   pool,
   sendNip17ToManyWithNsec,
 } from './nostrService';
+import { createGroupFileRumor } from './nostrFileMessage';
 
 const PK_A = 'a'.repeat(64);
 const PK_B = 'b'.repeat(64);
@@ -53,7 +54,45 @@ describe('createGroupChatRumor (outgoing kind-14)', () => {
       content: 'hi',
     });
     const ps = rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1]);
-    expect(ps).toEqual([PK_B, PK_C]);
+    expect(ps).toEqual([PK_B, PK_C, PK_A]);
+  });
+
+  it('p-tags the sender so foreign clients (0xchat) see the full participant set (#1629)', () => {
+    const rumor = createGroupChatRumor({
+      senderPubkey: PK_A,
+      subject: 'x',
+      memberPubkeys: [PK_B, PK_C],
+      content: 'hi',
+    });
+    const ps = rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1]);
+    expect(ps).toContain(PK_A);
+  });
+
+  it('does not duplicate the sender p tag when the sender is already a member', () => {
+    const rumor = createGroupChatRumor({
+      senderPubkey: PK_A,
+      subject: 'x',
+      memberPubkeys: [PK_A, PK_B],
+      content: 'hi',
+    });
+    const ps = rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1]);
+    expect(ps).toEqual([PK_A, PK_B]);
+  });
+
+  it('p-tags the sender on the kind-15 group file path too (#1629)', () => {
+    const rumor = createGroupFileRumor({
+      senderPubkey: PK_A,
+      subject: 'x',
+      memberPubkeys: [PK_B, PK_C],
+      url: 'https://example.com/blob',
+      mime: 'audio/ogg',
+      keyHex: 'k',
+      nonceHex: 'n',
+      sha256Hex: 's',
+      size: 1,
+    });
+    const ps = rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1]);
+    expect(ps).toEqual([PK_B, PK_C, PK_A]);
   });
 
   it('builds a kind-14 rumor (NIP-17 chat)', () => {

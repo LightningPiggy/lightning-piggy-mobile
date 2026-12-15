@@ -60,6 +60,10 @@ export function createGroupFileRumor(input: {
   for (const pk of input.memberPubkeys) {
     tags.push(['p', pk]);
   }
+  // p-tag the sender too (#1629), same as createGroupChatRumor.
+  if (!input.memberPubkeys.includes(input.senderPubkey)) {
+    tags.push(['p', input.senderPubkey]);
+  }
   tags.push(
     ['file-type', input.mime],
     ['encryption-algorithm', input.algorithm ?? 'aes-gcm'],
