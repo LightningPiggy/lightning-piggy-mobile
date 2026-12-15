@@ -14,6 +14,7 @@ import {
   isLightningAddress,
   lnurlFixedAmountSats,
   stripLightningPrefix,
+  canWalletPayLightning,
 } from './sendSheetInput';
 
 describe('sendSheetInput detectors', () => {
@@ -167,4 +168,16 @@ it.each(['02', '03'])('never trusts a forged %s payee tag with a valid checksum'
       unknownLabel: 'Unknown recipient',
     }),
   ).toBe('Unknown recipient');
+});
+
+describe('canWalletPayLightning', () => {
+  it('allows a connected NWC (Lightning) wallet', () => {
+    expect(canWalletPayLightning({ walletType: 'nwc', isConnected: true })).toBe(true);
+  });
+
+  it('rejects a missing wallet, an on-chain wallet and a disconnected wallet', () => {
+    expect(canWalletPayLightning(null)).toBe(false);
+    expect(canWalletPayLightning({ walletType: 'onchain', isConnected: true })).toBe(false);
+    expect(canWalletPayLightning({ walletType: 'nwc', isConnected: false })).toBe(false);
+  });
 });

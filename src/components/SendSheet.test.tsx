@@ -106,7 +106,7 @@ const mockWallet = {
   fetchTransactionsForWallet: jest.fn(),
   addPendingTransaction: jest.fn(),
   activeWalletId: 'w1',
-  wallets: [{ id: 'w1', alias: 'Piggy', isConnected: true, balance: 1000 }],
+  wallets: [{ id: 'w1', alias: 'Piggy', walletType: 'nwc', isConnected: true, balance: 1000 }],
   currency: 'USD',
 };
 jest.mock('../contexts/WalletContext', () => ({
@@ -623,4 +623,33 @@ it('a re-open while visible (new openKey) starts a fresh send on the requested t
   view.rerender(<SendSheet visible onClose={onClose} openKey={2} initialMode="scan" />);
   expect(selectedTab('send-tab-scan')).toBe(true);
   expect(mockResetInputForOpen).toHaveBeenCalledTimes(2);
+});
+
+// Send must stay disabled for a Lightning invoice unless the selected wallet is a connected NWC wallet.
+describe('Send gating by the selected wallet (#1797)', () => {
+  it.each([
+    ['no wallet', []],
+    [
+      'an on-chain wallet',
+      [{ id: 'w1', alias: 'Piggy', walletType: 'onchain', isConnected: true, balance: 1000 }],
+    ],
+    [
+      'a disconnected Lightning wallet',
+      [{ id: 'w1', alias: 'Piggy', walletType: 'nwc', isConnected: false, balance: 1000 }],
+    ],
+  ])('disables Send for a Lightning invoice when the selected wallet is %s', (_label, wallets) => {
+    const saved = mockWallet.wallets;
+    mockWallet.wallets = wallets as typeof saved;
+    try {
+      mockRealInput = true;
+      render(<SendSheet visible onClose={onClose} />);
+      fireEvent.changeText(screen.getByTestId('send-paste-input'), INVOICE_WITH_AMOUNT);
+      fireEvent.press(screen.getByTestId('send-paste-go'));
+      expect(screen.getByTestId('sendsheet-send-button').props.accessibilityState?.disabled).toBe(
+        true,
+      );
+    } finally {
+      mockWallet.wallets = saved;
+    }
+  });
 });
