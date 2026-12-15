@@ -1,4 +1,5 @@
 import { decode as bolt11Decode } from 'light-bolt11-decoder';
+import type { WalletType } from '../types/wallet';
 
 /** Decoded bolt11 fields the Send sheet renders. */
 export interface DecodedInvoice {
@@ -97,4 +98,15 @@ export function isLnurlString(input: string): boolean {
     s = s.slice('lightning:'.length).trim();
   }
   return /^https:\/\//i.test(s) || /^lnurl1/i.test(s) || /^(?:lnurlp|lnurlw|lnurl):\/\//i.test(s);
+}
+
+/**
+ * True when the selected wallet can settle a Lightning payment (bolt11,
+ * lightning address, LNURL): it must exist, be an NWC (Lightning) wallet and
+ * be connected. On-chain wallets and missing/disconnected wallets cannot.
+ */
+export function canWalletPayLightning(
+  wallet: { walletType: WalletType; isConnected: boolean } | null,
+): boolean {
+  return !!wallet && wallet.walletType === 'nwc' && wallet.isConnected;
 }

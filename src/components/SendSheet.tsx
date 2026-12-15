@@ -26,6 +26,7 @@ import SendActionButtons from './SendActionButtons';
 import { fetchInvoiceWithVerification, LnurlPayParams } from '../services/lnurlService';
 import {
   type DecodedInvoice,
+  canWalletPayLightning,
   editAddressPrefill,
   isLightningAddress,
 } from '../utils/sendSheetInput';
@@ -724,13 +725,17 @@ const SendSheet: React.FC<Props> = ({
   const amountMinSats = onchainViaBoltz ? swapBounds?.minSats : lnurlParams?.minSats;
   const amountMaxSats = onchainViaBoltz ? swapBounds?.maxSats : lnurlParams?.maxSats;
 
+  // A Lightning payment needs a connected Lightning (NWC) wallet selected;
+  // otherwise Send would open and fail with "Not connected".
   const canSend = isOnchainAddress
     ? onchainEligibility.canSend
-    : isAmountlessBolt11
-      ? currentSats > 0
-      : needsAmount
-        ? lnurlParams && currentSats > 0 && !resolving
-        : !!invoiceData;
+    : !canWalletPayLightning(selectedWallet)
+      ? false
+      : isAmountlessBolt11
+        ? currentSats > 0
+        : needsAmount
+          ? lnurlParams && currentSats > 0 && !resolving
+          : !!invoiceData;
 
   return (
     <>
