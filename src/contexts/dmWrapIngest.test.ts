@@ -301,6 +301,50 @@ describe('dmWrapIngest.ingestInboxWraps', () => {
     expect(bypassed.skipHits).toBe(0);
   });
 
+  it('remembers a wrap with no usable partnership in the skip-set so it is not re-decrypted', async () => {
+    const unwrap = jest.fn(
+      async () => ({ ...rumorFrom(ALICE), partnership: null }) as unknown as DecodedRumor,
+    );
+    const first = await ingestInboxWraps({
+      owner: OWNER,
+      wraps: [wrap('no-partner')],
+      unwrap,
+      passesFollowGate: () => true,
+      skipKey: 'skip_key',
+    });
+    expect(first.stored).toBe(0);
+    const second = await ingestInboxWraps({
+      owner: OWNER,
+      wraps: [wrap('no-partner')],
+      unwrap,
+      passesFollowGate: () => true,
+      skipKey: 'skip_key',
+    });
+    expect(unwrap).toHaveBeenCalledTimes(1);
+    expect(second.skipHits).toBe(1);
+    expect(second.misses).toBe(0);
+  });
+
+  it('remembers a wrap whose unwrap returns null (permanent decrypt failure) in the skip-set', async () => {
+    const unwrap = jest.fn(async () => null);
+    await ingestInboxWraps({
+      owner: OWNER,
+      wraps: [wrap('bad-mac')],
+      unwrap,
+      passesFollowGate: () => true,
+      skipKey: 'skip_key',
+    });
+    const second = await ingestInboxWraps({
+      owner: OWNER,
+      wraps: [wrap('bad-mac')],
+      unwrap,
+      passesFollowGate: () => true,
+      skipKey: 'skip_key',
+    });
+    expect(unwrap).toHaveBeenCalledTimes(1);
+    expect(second.skipHits).toBe(1);
+  });
+
   it('adds group-routed and non-followed rumors to the skip-set, stores neither', async () => {
     const unwrap = jest.fn(async (w: { id: string }) =>
       w.id === 'group' ? rumorFrom(ALICE, { isGroup: true }) : rumorFrom(BOB),
