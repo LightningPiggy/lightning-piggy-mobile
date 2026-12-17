@@ -176,7 +176,17 @@ async function ingestInboxWrapsRun<W extends IngestableWrap>(
           params.onSkip?.((error as Error)?.message ?? 'unwrap threw', wrap.id);
           return null;
         }
-        if (!rumor) return null;
+        if (!rumor) {
+          // unwrapWrapViaNip44 / unwrapWrapNsec return null only for
+          // deterministic failures (bad MAC, malformed JSON, invalid seal,
+          // sender mismatch). Transient signer denials throw and stay
+          // retryable in the catch above.
+          if (skipKey) {
+            skipSet.add(wrap.id);
+            skipSetDirty = true;
+          }
+          return null;
+        }
         // Welcomes belong to the encrypted consent inbox before DM policy.
         if (
           await routeMarmotWelcome(
@@ -236,7 +246,15 @@ async function ingestInboxWrapsRun<W extends IngestableWrap>(
           owner,
           partnerFromRumor(rumor, owner),
         );
-        if (!partnership) return null;
+        if (!partnership) {
+          // Deterministic for this rumor (no usable counterparty), so remember it
+          // like the other no-row outcomes rather than re-decrypting every refresh.
+          if (skipKey) {
+            skipSet.add(wrap.id);
+            skipSetDirty = true;
+          }
+          return null;
+        }
         // B1 — free-text non-follows stay gated. Valid bounded orders
         // persist independently for Orders, but Messages keeps the gate. A
         // successful decrypt with no stored row goes to the skip-set so the
