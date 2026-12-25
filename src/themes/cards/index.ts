@@ -11,6 +11,7 @@ import { bgStyle as lightningCatStyle } from './lightning-cat';
 import { bgStyle as lightningCowStyle } from './lightning-cow';
 import { bgStyle as lightningGoatStyle } from './lightning-goat';
 import { bgStyle as lightningPiggyStyle } from './lightning-piggy';
+import { bgStyle as iconCard } from './piggy-icon';
 import { bgStyle as lightningWhaleStyle } from './lightning-whale';
 import { bgStyle as lnbitsStyle } from './lnbits';
 import { bgStyle as nostrichStyle } from './nostrich';
@@ -44,6 +45,7 @@ const cardBgStyles: Record<CardBackgroundStyle | 'default', ImageStyle> = {
   invaders: invadersStyle.full,
   zaplie: zaplieStyle.full,
   'zaplie-bolt': zaplieStyle.full,
+  'piggy-icon': iconCard.full,
   'lightning-whale': lightningWhaleStyle.full,
   sallie: knowAllCardStyles.background,
   poppie: knowAllCardStyles.background,
