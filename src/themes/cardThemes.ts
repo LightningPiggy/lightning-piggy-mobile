@@ -75,6 +75,16 @@ export const cardThemes: Record<CardTheme, CardThemeConfig> = {
     backgroundImageStyle: 'zaplie-bolt',
     backgroundImageResizeMode: 'contain',
   },
+  'cycling-pig': {
+    id: 'cycling-pig',
+    name: 'Cycling Pig',
+    gradientColors: ['#FFF5E0', '#FFD38D'],
+    textColor: '#361E38',
+    accentColor: '#922049',
+    backgroundImage: require('../../assets/images/cycling-pig.png'),
+    backgroundImageStyle: 'cycling-pig',
+    backgroundImageResizeMode: 'stretch',
+  },
   'lightning-bee': {
     id: 'lightning-bee',
     name: 'Bee',

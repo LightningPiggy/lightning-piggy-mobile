@@ -6,6 +6,7 @@ import { bgStyle as albyStyle } from './alby';
 import { bgStyle as bitcoinStyle } from './bitcoin';
 import { bgStyle as bitpopartStyle } from './bitpopart';
 import { bgStyle as defaultStyle } from './default';
+import { bgStyle as bikeCard } from './cycling-pig';
 import { bgStyle as lightningBeeStyle } from './lightning-bee';
 import { bgStyle as lightningCatStyle } from './lightning-cat';
 import { bgStyle as lightningCowStyle } from './lightning-cow';
@@ -33,6 +34,7 @@ import { bgStyle as wiseOwlStyle } from '../../styles/WiseOwlCard.styles';
 // the fallback when no theme is selected, not a user-pickable option.
 const cardBgStyles: Record<CardBackgroundStyle | 'default', ImageStyle> = {
   default: defaultStyle.full,
+  'cycling-pig': bikeCard.full,
   'lightning-bee': lightningBeeStyle.full,
   'lightning-cat': lightningCatStyle.full,
   bitpopart: bitpopartStyle.full,

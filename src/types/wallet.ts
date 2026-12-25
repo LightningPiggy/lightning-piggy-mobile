@@ -4,6 +4,7 @@ export type CardTheme =
   | 'invaders'
   | 'zaplie'
   | 'zaplie-bolt'
+  | 'cycling-pig'
   | 'lightning-bee'
   | 'lightning-cat'
   | 'bitpopart'
