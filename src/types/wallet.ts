@@ -5,6 +5,8 @@ export type CardTheme =
   | 'zaplie'
   | 'zaplie-bolt'
   | 'cycling-pig'
+  | 'skateboarding-pig'
+  | 'electric-car-pig'
   | 'lightning-bee'
   | 'lightning-cat'
   | 'bitpopart'
