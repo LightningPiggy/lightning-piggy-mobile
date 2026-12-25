@@ -130,6 +130,16 @@ export const cardThemes: Record<CardTheme, CardThemeConfig> = {
     backgroundImage: require('../../assets/images/nostrich.png'),
     backgroundImageStyle: 'nostrich',
   },
+  'piggy-icon': {
+    id: 'piggy-icon',
+    name: 'Piggy Icon',
+    gradientColors: ['#271332', '#09070F'],
+    textColor: '#FFFFFF',
+    accentColor: '#FF72AD',
+    backgroundImage: require('../../assets/images/piggy-icon.png'),
+    backgroundImageStyle: 'piggy-icon',
+    backgroundImageResizeMode: 'contain',
+  },
   'lightning-whale': {
     id: 'lightning-whale',
     name: 'Whale',

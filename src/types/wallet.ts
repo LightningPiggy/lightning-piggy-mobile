@@ -10,6 +10,7 @@ export type CardTheme =
   | 'lightning-cow'
   | 'lightning-goat'
   | 'nostrich'
+  | 'piggy-icon'
   | 'lightning-whale'
   | 'sallie'
   | 'poppie'
