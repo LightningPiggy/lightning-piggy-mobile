@@ -27,10 +27,25 @@ emit_error() {
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error file=$1::$2"; else echo "ERROR: $1 — $2"; fi
 }
 
+# Count LF bytes like wc -l, without launching two processes per source file.
+# Keep the loop in this shell so fail survives and pipefail catches read errors.
+shopt -s lastpipe
 fail=0
-while IFS= read -r f; do
-  [ -f "$f" ] || continue
-  lines=$(wc -l < "$f" | tr -d ' ')
+git ls-files -z -- '*.ts' '*.tsx' '*.js' '*.jsx' |
+  perl -0ne '
+    chomp;
+    next unless -f $_;
+    open my $fh, "<:raw", $_ or die "$_: $!";
+    my $lines = 0;
+    while (1) {
+      my $n = read $fh, my $chunk, 65536;
+      die "$_: $!" unless defined $n;
+      last unless $n;
+      $lines += $chunk =~ tr/\n//;
+    }
+    print "$lines\0$_\0";
+  ' |
+while IFS= read -r -d '' lines && IFS= read -r -d '' f; do
   base="${BASELINE[$f]:-}"
   if [ -n "$base" ]; then
     if [ "$lines" -gt "$base" ]; then
@@ -41,7 +56,7 @@ while IFS= read -r f; do
     emit_error "$f" "${lines} lines exceeds the ${LIMIT}-line cap. Split it into logically-cohesive modules (CLAUDE.md → File size and modularity)."
     fail=1
   fi
-done < <(git ls-files | grep -E '\.(ts|tsx|js|jsx)$')
+done
 
 if [ "$fail" -eq 0 ]; then
   echo "✓ file-size check passed (no new files over ${LIMIT} lines; baselined files did not grow)"
