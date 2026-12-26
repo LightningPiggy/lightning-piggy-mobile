@@ -86,7 +86,10 @@ export async function ingestInboxNip17ForSigner(args: {
     result = await ingestInboxWraps({
       owner: ownerPubkey,
       wraps,
-      unwrap: (wrap) => unwrapWrapViaNip44(wrap, amberNip44DecryptSilent, onSkip),
+      unwrap: (wrap) =>
+        unwrapWrapViaNip44(wrap, amberNip44DecryptSilent, onSkip, {
+          rethrowPermissionDenied: true,
+        }),
       passesFollowGate,
       isFollowed,
       skipKey: perAccountKey(AMBER_NIP17_SKIP_KEY_BASE, ownerPubkey),
