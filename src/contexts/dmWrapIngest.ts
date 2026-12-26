@@ -249,7 +249,12 @@ async function ingestInboxWrapsRun<W extends IngestableWrap>(
         if (!partnership) {
           // Deterministic for this rumor (no usable counterparty), so remember it
           // like the other no-row outcomes rather than re-decrypting every refresh.
-          if (skipKey) {
+          // Exception: our own reaction/retraction whose target is not stored yet
+          // (or whose lookup failed) may apply once the target arrives, so it stays
+          // retryable.
+          const unresolvedOwnReaction =
+            isChatReactionKind(rumor.kind) && rumor.pubkey?.toLowerCase() === owner.toLowerCase();
+          if (skipKey && !unresolvedOwnReaction) {
             skipSet.add(wrap.id);
             skipSetDirty = true;
           }

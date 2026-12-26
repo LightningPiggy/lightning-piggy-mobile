@@ -168,8 +168,17 @@ function bindRumor(
 /** A NIP-46 bunker's refusal must reach the ingest loop: `ingestInboxWraps`
  *  stops on it (`stopOnPermissionDenied`) instead of re-asking the bunker for
  *  every wrap. Any other decrypt failure stays a skip, as before. */
-function rethrowSignerDenial(error: unknown): void {
+function rethrowSignerDenial(error: unknown, rethrowPermission: boolean): void {
   if (/NIP-46 signer denied/i.test((error as Error)?.message ?? '')) throw error;
+  // Amber's silent decrypt rejects with PERMISSION_NOT_GRANTED. Only the inbox
+  // ingest opts in (it stops on it); other callers keep the null-return skip.
+  if (rethrowPermission && isPermissionNotGrantedError(error)) throw error;
+}
+
+function isPermissionNotGrantedError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code;
+  const message = (error as Error)?.message ?? '';
+  return code === 'PERMISSION_NOT_GRANTED' || /PERMISSION_NOT_GRANTED/.test(message);
 }
 
 /**
@@ -186,7 +195,9 @@ export async function unwrapWrapViaNip44(
   wrap: RawGiftWrapEvent,
   decryptNip44: Nip44Decrypt,
   onSkip?: (reason: string, wrapId: string) => void,
+  options?: { rethrowPermissionDenied?: boolean },
 ): Promise<DecodedRumor | null> {
+  const rethrowPermission = options?.rethrowPermissionDenied === true;
   const skip: Skip = (reason) => {
     onSkip?.(reason, wrap.id);
     return null;
@@ -199,7 +210,7 @@ export async function unwrapWrapViaNip44(
   try {
     sealJson = await decryptNip44(wrap.content, wrap.pubkey);
   } catch (error) {
-    rethrowSignerDenial(error);
+    rethrowSignerDenial(error, rethrowPermission);
     return skip(`wrap decrypt failed: ${(error as Error)?.message ?? 'unknown'}`);
   }
   const seal = parseValidSeal(sealJson, skip);
@@ -209,7 +220,7 @@ export async function unwrapWrapViaNip44(
   try {
     rumorJson = await decryptNip44(seal.content, seal.pubkey);
   } catch (error) {
-    rethrowSignerDenial(error);
+    rethrowSignerDenial(error, rethrowPermission);
     return skip(`seal decrypt failed: ${(error as Error)?.message ?? 'unknown'}`);
   }
   return bindRumor(rumorJson, seal, skip);
